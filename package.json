@@ -1,0 +1,41 @@
+{
+  "name": "agy-chrome-bridge",
+  "version": "1.0.0",
+  "description": "Token-efficient real-Chrome bridge for Google Antigravity: Chrome MV3 extension with visual cursor + zero-dependency MCP server + native plugin & interactive installer.",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vmmo2314/antigravity-bridge-chrome.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "agy-chrome-bridge": "./bin/cli.mjs"
+  },
+  "files": [
+    "bin/",
+    "server/",
+    "extension/",
+    "plugin/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "install-bridge": "node ./bin/cli.mjs install",
+    "doctor": "node ./bin/cli.mjs doctor",
+    "uninstall-bridge": "node ./bin/cli.mjs uninstall",
+    "gen-icons": "node ./scripts/gen-icons.mjs",
+    "test": "node ./test/test-bridge.mjs"
+  },
+  "keywords": [
+    "antigravity",
+    "mcp",
+    "chrome-extension",
+    "browser-automation",
+    "cdp",
+    "ai-agent"
+  ]
+}

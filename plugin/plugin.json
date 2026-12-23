@@ -1,0 +1,5 @@
+{
+  "name": "agy-chrome",
+  "description": "Token-efficient real-Chrome control bridge with visual cursor overlay, multi-profile support, and CDP input.",
+  "repository": "https://github.com/vmmo2314/antigravity-bridge-chrome"
+}

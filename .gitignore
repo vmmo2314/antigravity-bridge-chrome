@@ -1,0 +1,9 @@
+# Generated local secrets/config (created per-machine by the installer)
+config.json
+extension/config.js
+
+# OS / IDE / Node
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Antigravity Chrome Bridge</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 290px;
+      padding: 14px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #1e293b;
+      color: #94a3b8;
+    }
+    .pill.on { background: rgba(79, 70, 229, 0.25); color: #a5b4fc; }
+    .pill.paused { background: rgba(217, 119, 6, 0.25); color: #fcd34d; }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .val { color: #f8fafc; font-weight: 600; }
+    .profile-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 12px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: #6366f1; }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    button {
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.primary {
+      background: #4f46e5;
+      border-color: #6366f1;
+      padding: 5px 10px;
+    }
+    button.primary:hover { background: #4338ca; }
+    button.danger {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    button.danger:hover { background: rgba(239, 68, 68, 0.22); }
+    button.full { grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">Antigravity Bridge</span>
+    <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">...</span></span>
+  </div>
+  <div class="card">
+    <div class="row"><span>Puerto local</span><span id="portVal" class="val">18765</span></div>
+    <div class="row"><span>ID de perfil</span><span id="profileIdVal" class="val">...</span></div>
+    <div class="row"><span>Pestañas activas</span><span id="attachedVal" class="val">0</span></div>
+    <div class="profile-row">
+      <input id="profileNameInput" type="text" maxlength="40" placeholder="Nombre (ej. Personal, Trabajo)" />
+      <button id="saveNameBtn" class="primary" type="button">OK</button>
+    </div>
+  </div>
+  <div class="actions">
+    <button id="togglePauseBtn" type="button">Pausar</button>
+    <button id="detachBtn" class="danger" type="button">Soltar tabs</button>
+    <button id="reconnectBtn" class="full" type="button">Reconectar al MCP</button>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
