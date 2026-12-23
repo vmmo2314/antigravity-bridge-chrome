@@ -34,6 +34,7 @@ export class ChromeBridge {
     this._extSeq = 1;
     this._reconnectTimer = null;
     this._pingTimer = null;
+    this._startedAt = Date.now();
   }
 
   async start() {
@@ -117,6 +118,7 @@ export class ChromeBridge {
         if (!this.activeProfileId) this.activeProfileId = profileId;
         ws.send(JSON.stringify({ type: "hello", role: "bridge", version: "1.0.0", profileId }));
 
+        ws.on("error", () => {});
         ws.on("message", (raw) => this._onExtensionMessage(profileId, ws, raw));
         ws.on("close", () => {
           if (this.extensions.get(profileId)?.ws === ws) {
@@ -134,6 +136,7 @@ export class ChromeBridge {
         const peerId = `p${this._peerSeq++}`;
         this.peerSockets.set(peerId, ws);
 
+        ws.on("error", () => {});
         ws.on("message", (raw) => this._onPeerMessage(peerId, ws, raw));
         ws.on("close", () => {
           this.peerSockets.delete(peerId);
@@ -142,8 +145,14 @@ export class ChromeBridge {
     });
 
     this._pingTimer = setInterval(() => {
+      const now = Date.now();
       for (const info of this.extensions.values()) {
-        if (info.ws.readyState === 1) info.ws.ping("k");
+        if (info.ws.readyState !== 1) continue;
+        if (now - (info.ws.lastSeen || now) > 65000) {
+          info.ws.close(1001, "Heartbeat timeout");
+        } else {
+          info.ws.ping("k");
+        }
       }
       for (const peer of this.peerSockets.values()) {
         if (peer.readyState === 1) peer.ping("k");
@@ -256,8 +265,21 @@ export class ChromeBridge {
     return collected;
   }
 
+  async _waitForExtension(maxWaitMs = 3500) {
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline && this.mode === "leader") {
+      const live = [...this.extensions.keys()].filter((pid) => this.extensions.get(pid)?.ws?.readyState === 1);
+      if (live.length > 0) return live;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return [...this.extensions.keys()].filter((pid) => this.extensions.get(pid)?.ws?.readyState === 1);
+  }
+
   async _dispatchLeader(method, params = {}, timeoutMs = 25000) {
-    const liveProfiles = [...this.extensions.keys()].filter((pid) => this.extensions.get(pid)?.ws?.readyState === 1);
+    let liveProfiles = [...this.extensions.keys()].filter((pid) => this.extensions.get(pid)?.ws?.readyState === 1);
+    if (liveProfiles.length === 0) {
+      liveProfiles = await this._waitForExtension(3500);
+    }
     if (liveProfiles.length === 0) {
       throw new Error(
         "Chrome extension not connected. Open Chrome and verify 'Antigravity Chrome Bridge' is enabled in chrome://extensions."
@@ -265,7 +287,7 @@ export class ChromeBridge {
     }
 
     if (method === "tabs" && (!params.action || params.action === "list")) {
-      const collected = await this._refreshTabIndex(Math.min(timeoutMs, 12000));
+      const collected = await this._refreshTabIndex(Math.min(timeoutMs, 8000));
       if (collected.length === 1) {
         const { pid, res } = collected[0];
         const label = this._formatProfileLabel(pid);
@@ -400,7 +422,15 @@ export class ChromeBridge {
     }
   }
 
-  request(method, params = {}, timeoutMs = 25000) {
+  async request(method, params = {}, timeoutMs = 25000) {
+    if (this.mode === "follower" && (!this.leaderClient || this.leaderClient.readyState !== WebSocket.OPEN)) {
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && this.mode === "follower") {
+        if (this.leaderClient && this.leaderClient.readyState === WebSocket.OPEN) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+
     if (this.mode === "leader") {
       return this._dispatchLeader(method, params, timeoutMs);
     }
@@ -408,7 +438,7 @@ export class ChromeBridge {
     const id = `r${this._seq++}`;
     if (this.mode === "follower") {
       if (!this.leaderClient || this.leaderClient.readyState !== WebSocket.OPEN) {
-        return Promise.reject(new Error("Local Chrome bridge is reconnecting; retry in a moment."));
+        throw new Error("Local Chrome bridge is reconnecting; retry in a moment.");
       }
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -420,7 +450,7 @@ export class ChromeBridge {
       });
     }
 
-    return Promise.reject(new Error("Chrome bridge is not running"));
+    throw new Error("Chrome bridge is not running");
   }
 
   async close() {

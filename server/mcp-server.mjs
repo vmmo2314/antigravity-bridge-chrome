@@ -160,7 +160,11 @@ const bridge = new ChromeBridge({
 });
 
 function writeRpc(obj) {
-  process.stdout.write(JSON.stringify(obj) + "\n");
+  try {
+    process.stdout.write(JSON.stringify(obj) + "\n");
+  } catch (err) {
+    process.stderr.write(`[agy-chrome] stdout write error: ${err?.message || err}\n`);
+  }
 }
 
 function sendResult(id, result) {
@@ -277,7 +281,9 @@ async function main() {
       if (!line) continue;
       try {
         const msg = JSON.parse(line);
-        handleRpcMessage(msg);
+        handleRpcMessage(msg).catch((err) => {
+          process.stderr.write(`[agy-chrome] rpc error: ${err?.stack || err?.message || err}\n`);
+        });
       } catch (err) {
         process.stderr.write(`[agy-chrome] invalid JSON: ${err.message}\n`);
       }
@@ -294,6 +300,14 @@ async function main() {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }
+
+process.on("unhandledRejection", (reason) => {
+  process.stderr.write(`[agy-chrome] unhandledRejection: ${reason?.stack || reason}\n`);
+});
+
+process.on("uncaughtException", (err) => {
+  process.stderr.write(`[agy-chrome] uncaughtException: ${err?.stack || err?.message || err}\n`);
+});
 
 main().catch((err) => {
   process.stderr.write(`[agy-chrome] fatal: ${err.stack || err.message}\n`);

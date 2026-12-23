@@ -44,7 +44,9 @@ export class WsSocket extends EventEmitter {
     socket.on("data", (chunk) => this._onData(chunk));
     socket.on("close", () => this._cleanup());
     socket.on("error", (err) => {
-      this.emit("error", err);
+      if (this.listenerCount("error") > 0) {
+        this.emit("error", err);
+      }
       this._cleanup();
     });
   }
@@ -89,6 +91,13 @@ export class WsSocket extends EventEmitter {
     this.readyState = 3; // CLOSED
     this._buffer = Buffer.alloc(0);
     this._fragments = [];
+    if (!this.socket.destroyed) {
+      try {
+        this.socket.destroy();
+      } catch {
+        // ignore
+      }
+    }
     this.emit("close");
   }
 
@@ -203,11 +212,35 @@ export class WsLiteServer extends EventEmitter {
       res.end("WebSocket upgrade required");
     });
 
+    this.httpServer.on("clientError", (_err, socket) => {
+      try {
+        if (socket.writable) {
+          socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        }
+      } catch {
+        // ignore
+      }
+      socket.destroy();
+    });
+
     this.httpServer.on("upgrade", (req, socket) => {
+      const onEarlyError = () => {
+        try {
+          socket.destroy();
+        } catch {
+          // ignore
+        }
+      };
+      socket.on("error", onEarlyError);
+
       const key = req.headers["sec-websocket-key"];
       const upgrade = (req.headers["upgrade"] || "").toLowerCase();
       if (!key || upgrade !== "websocket") {
-        socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        try {
+          socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        } catch {
+          // ignore
+        }
         socket.destroy();
         return;
       }
@@ -216,20 +249,30 @@ export class WsLiteServer extends EventEmitter {
         const verdict = this.verifyClient(req);
         if (!verdict || verdict.ok === false) {
           const status = verdict?.status || 403;
-          socket.write(`HTTP/1.1 ${status} Forbidden\r\nConnection: close\r\n\r\n`);
+          try {
+            socket.write(`HTTP/1.1 ${status} Forbidden\r\nConnection: close\r\n\r\n`);
+          } catch {
+            // ignore
+          }
           socket.destroy();
           return;
         }
       }
 
       const accept = crypto.createHash("sha1").update(key + WS_GUID).digest("base64");
-      socket.write(
-        "HTTP/1.1 101 Switching Protocols\r\n" +
-        "Upgrade: websocket\r\n" +
-        "Connection: Upgrade\r\n" +
-        `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
-      );
+      try {
+        socket.write(
+          "HTTP/1.1 101 Switching Protocols\r\n" +
+          "Upgrade: websocket\r\n" +
+          "Connection: Upgrade\r\n" +
+          `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+        );
+      } catch {
+        socket.destroy();
+        return;
+      }
 
+      socket.off("error", onEarlyError);
       const ws = new WsSocket(socket, req);
       this.clients.add(ws);
       ws.on("close", () => this.clients.delete(ws));
@@ -245,6 +288,11 @@ export class WsLiteServer extends EventEmitter {
       };
       const onListening = () => {
         this.httpServer.off("error", onError);
+        this.httpServer.on("error", (err) => {
+          if (this.listenerCount("error") > 0) {
+            this.emit("error", err);
+          }
+        });
         resolve(this.httpServer.address());
       };
       this.httpServer.once("error", onError);
@@ -256,8 +304,31 @@ export class WsLiteServer extends EventEmitter {
   close() {
     for (const c of this.clients) {
       c.close(1001, "Server closing");
+      try {
+        c.socket.destroy();
+      } catch {
+        // ignore
+      }
     }
     this.clients.clear();
-    return new Promise((resolve) => this.httpServer.close(() => resolve()));
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, 500);
+      timer.unref?.();
+      try {
+        this.httpServer.close(done);
+        if (typeof this.httpServer.closeAllConnections === "function") {
+          this.httpServer.closeAllConnections();
+        }
+      } catch {
+        done();
+      }
+    });
   }
 }

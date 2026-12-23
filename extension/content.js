@@ -5,6 +5,7 @@
   const refs = new Map();
   let overlayHost = null;
   let shadow = null;
+  let badgeEl = null;
   let cursorEl = null;
   let highlightEl = null;
   let rippleLayer = null;
@@ -31,8 +32,9 @@
         }
         .badge {
           position: fixed;
-          top: 10px;
-          right: 12px;
+          bottom: 12px;
+          left: 50%;
+          transform: translateX(-50%);
           display: flex;
           align-items: center;
           gap: 8px;
@@ -135,6 +137,7 @@
       </div>
     `;
 
+    badgeEl = shadow.querySelector(".badge");
     cursorEl = shadow.querySelector(".cursor");
     highlightEl = shadow.querySelector(".highlight");
     rippleLayer = shadow.querySelector(".ripples");
@@ -524,6 +527,13 @@
     if (msg.type === "AGY_OVERLAY_HIDE_TEMP") {
       if (overlayHost && overlayActive) {
         overlayHost.style.display = msg.hide ? "none" : "block";
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg.type === "AGY_BADGE_PASSTHROUGH") {
+      if (badgeEl) {
+        badgeEl.style.pointerEvents = msg.passthrough ? "none" : "auto";
       }
       sendResponse({ ok: true });
       return;

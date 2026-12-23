@@ -14,6 +14,7 @@ let keepaliveTimer = null;
 let reconnectTimer = null;
 let stateReadyPromise = null;
 let connecting = false;
+let lastPongAt = 0;
 
 const attachedTabs = new Set();
 const logsByTab = new Map(); // tabId -> { console: [], network: [] }
@@ -110,29 +111,42 @@ async function connectWs() {
   if (profileName) params.set("profileName", profileName);
 
   const url = `ws://${CONFIG.host}:${CONFIG.port}/?${params.toString()}`;
+  let sock;
   try {
-    ws = new WebSocket(url);
+    sock = new WebSocket(url);
   } catch {
     scheduleReconnect(3000);
     return;
   }
+  ws = sock;
 
-  ws.onopen = () => {
+  sock.onopen = () => {
+    if (ws !== sock) return;
     connected = true;
+    lastPongAt = Date.now();
     updateBadge();
     if (keepaliveTimer) clearInterval(keepaliveTimer);
     keepaliveTimer = setInterval(() => {
-      if (ws && ws.readyState === WebSocket.OPEN) {
+      if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - lastPongAt > 50000) {
         try {
-          ws.send(JSON.stringify({ type: "ping" }));
+          sock.close();
         } catch {
           // ignore
         }
+        return;
+      }
+      try {
+        sock.send(JSON.stringify({ type: "ping" }));
+      } catch {
+        // ignore
       }
     }, 20000);
   };
 
-  ws.onmessage = async (ev) => {
+  sock.onmessage = async (ev) => {
+    if (ws !== sock) return;
+    lastPongAt = Date.now();
     let msg;
     try {
       msg = JSON.parse(ev.data);
@@ -141,8 +155,8 @@ async function connectWs() {
     }
     if (!msg || msg.type === "hello" || msg.type === "pong") return;
     if (msg.type === "ping") {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "pong" }));
+      if (ws === sock && sock.readyState === WebSocket.OPEN) {
+        sock.send(JSON.stringify({ type: "pong" }));
       }
       return;
     }
@@ -155,17 +169,18 @@ async function connectWs() {
         throw new Error("Control is paused by the user in Antigravity Chrome Bridge popup.");
       }
       const result = await dispatchCommand(method, cmdParams || {});
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ id, result }));
+      if (ws === sock && sock.readyState === WebSocket.OPEN) {
+        sock.send(JSON.stringify({ id, result }));
       }
     } catch (err) {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ id, error: err?.message || String(err) }));
+      if (ws === sock && sock.readyState === WebSocket.OPEN) {
+        sock.send(JSON.stringify({ id, error: err?.message || String(err) }));
       }
     }
   };
 
-  ws.onclose = () => {
+  sock.onclose = () => {
+    if (ws !== sock) return;
     connected = false;
     ws = null;
     if (keepaliveTimer) {
@@ -176,9 +191,9 @@ async function connectWs() {
     scheduleReconnect(2500);
   };
 
-  ws.onerror = () => {
+  sock.onerror = () => {
     try {
-      ws?.close();
+      sock.close();
     } catch {
       // ignore
     }
@@ -289,22 +304,38 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function waitForTabLoad(tabId, timeoutMs = 12000) {
+function waitForTabLoad(tabId, timeoutMs = 12000, expectedUrl = "") {
   return new Promise((resolve) => {
     let done = false;
+    let sawLoading = false;
     const finish = () => {
       if (done) return;
       done = true;
       chrome.tabs.onUpdated.removeListener(onUpdate);
       clearTimeout(timer);
+      clearTimeout(settleCheck);
       resolve();
     };
     const onUpdate = (updatedId, info) => {
-      if (updatedId === tabId && info.status === "complete") {
+      if (updatedId !== tabId) return;
+      if (info.status === "loading") sawLoading = true;
+      if (info.status === "complete") {
         finish();
       }
     };
     const timer = setTimeout(finish, timeoutMs);
+    // For SPA / instant cached loads where no 'complete' transition fires
+    const settleCheck = setTimeout(async () => {
+      if (done || sawLoading) return;
+      try {
+        const cur = await chrome.tabs.get(tabId);
+        if (cur.status === "complete" && (!expectedUrl || cur.url === expectedUrl || cur.url?.startsWith(expectedUrl))) {
+          finish();
+        }
+      } catch {
+        finish();
+      }
+    }, 1500);
     chrome.tabs.onUpdated.addListener(onUpdate);
   });
 }
@@ -450,7 +481,7 @@ async function handleNavigate(params) {
 
   if (action === "goto") {
     if (!params.url) throw new Error("url is required for goto.");
-    const loadPromise = waitForTabLoad(tab.id, 15000);
+    const loadPromise = waitForTabLoad(tab.id, 15000, params.url);
     await chrome.tabs.update(tab.id, { url: params.url });
     await loadPromise;
   } else if (action === "back") {
@@ -477,7 +508,7 @@ async function handleNavigate(params) {
       // ignore
     }
   }
-  return { text: `Navigated (${action}) tab ${fresh.id} | ${fresh.title || ""} | ${fresh.url || ""}` };
+  return { tabId: fresh.id, text: `Navigated (${action}) tab ${fresh.id} | ${fresh.title || ""} | ${fresh.url || ""}` };
 }
 
 async function handleRead(params) {
@@ -513,6 +544,14 @@ async function resolvePoint(tabId, params) {
 async function moveCursorVisual(tabId, x, y, rect = null, ripple = false) {
   try {
     await sendToContent(tabId, { type: "AGY_CURSOR_MOVE", x, y, rect, ripple });
+  } catch {
+    // non-fatal
+  }
+}
+
+async function setBadgePassthrough(tabId, passthrough) {
+  try {
+    await sendToContent(tabId, { type: "AGY_BADGE_PASSTHROUGH", passthrough });
   } catch {
     // non-fatal
   }
@@ -574,11 +613,16 @@ async function handleAct(params) {
     if (!target) throw new Error("Provide ref or x,y for hover.");
     await moveCursorVisual(tab.id, target.x, target.y, target.rect, false);
     await sleep(180);
-    await cdp(tab.id, "Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      x: target.x,
-      y: target.y,
-    });
+    await setBadgePassthrough(tab.id, true);
+    try {
+      await cdp(tab.id, "Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: target.x,
+        y: target.y,
+      });
+    } finally {
+      await setBadgePassthrough(tab.id, false);
+    }
     return { text: `Hovered ${params.ref || ""} ${target.label || ""}`.trim() };
   }
 
@@ -591,27 +635,32 @@ async function handleAct(params) {
     await moveCursorVisual(tab.id, target.x, target.y, target.rect, false);
     await sleep(220);
 
-    await cdp(tab.id, "Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      x: target.x,
-      y: target.y,
-    });
+    await setBadgePassthrough(tab.id, true);
+    try {
+      await cdp(tab.id, "Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: target.x,
+        y: target.y,
+      });
 
-    for (let i = 1; i <= clicks; i++) {
-      await cdp(tab.id, "Input.dispatchMouseEvent", {
-        type: "mousePressed",
-        x: target.x,
-        y: target.y,
-        button,
-        clickCount: i,
-      });
-      await cdp(tab.id, "Input.dispatchMouseEvent", {
-        type: "mouseReleased",
-        x: target.x,
-        y: target.y,
-        button,
-        clickCount: i,
-      });
+      for (let i = 1; i <= clicks; i++) {
+        await cdp(tab.id, "Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x: target.x,
+          y: target.y,
+          button,
+          clickCount: i,
+        });
+        await cdp(tab.id, "Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x: target.x,
+          y: target.y,
+          button,
+          clickCount: i,
+        });
+      }
+    } finally {
+      await setBadgePassthrough(tab.id, false);
     }
 
     await moveCursorVisual(tab.id, target.x, target.y, target.rect, true);
@@ -627,21 +676,26 @@ async function handleAct(params) {
     if (target) {
       await moveCursorVisual(tab.id, target.x, target.y, target.rect, true);
       await sleep(200);
-      await cdp(tab.id, "Input.dispatchMouseEvent", { type: "mouseMoved", x: target.x, y: target.y });
-      await cdp(tab.id, "Input.dispatchMouseEvent", {
-        type: "mousePressed",
-        x: target.x,
-        y: target.y,
-        button: "left",
-        clickCount: 1,
-      });
-      await cdp(tab.id, "Input.dispatchMouseEvent", {
-        type: "mouseReleased",
-        x: target.x,
-        y: target.y,
-        button: "left",
-        clickCount: 1,
-      });
+      await setBadgePassthrough(tab.id, true);
+      try {
+        await cdp(tab.id, "Input.dispatchMouseEvent", { type: "mouseMoved", x: target.x, y: target.y });
+        await cdp(tab.id, "Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x: target.x,
+          y: target.y,
+          button: "left",
+          clickCount: 1,
+        });
+        await cdp(tab.id, "Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x: target.x,
+          y: target.y,
+          button: "left",
+          clickCount: 1,
+        });
+      } finally {
+        await setBadgePassthrough(tab.id, false);
+      }
       await sleep(60);
     }
 
@@ -895,8 +949,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "AGY_RECONNECT") {
+    const old = ws;
+    ws = null;
+    connected = false;
+    if (keepaliveTimer) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
     try {
-      ws?.close();
+      old?.close();
     } catch {
       // ignore
     }
