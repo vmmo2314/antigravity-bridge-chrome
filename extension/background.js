@@ -748,6 +748,38 @@ async function handleEval(params) {
   return { text: out };
 }
 
+async function downscaleJpegBase64(base64, maxWidth, quality) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: "image/jpeg" });
+  const bmp = await createImageBitmap(blob);
+  try {
+    if (bmp.width <= maxWidth) {
+      return { data: base64, width: bmp.width, height: bmp.height };
+    }
+    const ratio = maxWidth / bmp.width;
+    const outW = Math.round(bmp.width * ratio);
+    const outH = Math.round(bmp.height * ratio);
+    const canvas = new OffscreenCanvas(outW, outH);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bmp, 0, 0, outW, outH);
+    const outBlob = await canvas.convertToBlob({
+      type: "image/jpeg",
+      quality: Math.min(0.95, Math.max(0.2, quality / 100)),
+    });
+    const outBuf = new Uint8Array(await outBlob.arrayBuffer());
+    let s = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < outBuf.length; i += chunk) {
+      s += String.fromCharCode(...outBuf.subarray(i, i + chunk));
+    }
+    return { data: btoa(s), width: outW, height: outH };
+  } finally {
+    bmp.close();
+  }
+}
+
 async function handleScreenshot(params) {
   const tab = await resolveTab(params.tabId);
   await ensureDebugger(tab.id);
@@ -769,46 +801,69 @@ async function handleScreenshot(params) {
     // ignore
   }
 
+  let captured = false;
   try {
-    const metrics = await cdp(tab.id, "Page.getLayoutMetrics");
-    const layoutVp = metrics.cssLayoutViewport || metrics.layoutViewport;
-    const contentSize = metrics.cssContentSize || metrics.contentSize;
-
-    let clip;
-    if (clipRect) {
-      const w = Math.max(20, clipRect.width);
-      const h = Math.max(20, clipRect.height);
-      const scale = Math.min(1, maxWidth / w);
-      clip = { x: clipRect.x + (layoutVp.pageX || 0), y: clipRect.y + (layoutVp.pageY || 0), width: w, height: h, scale };
-    } else if (fullPage) {
-      const w = contentSize.width;
-      const h = Math.min(contentSize.height, 8000);
-      const scale = Math.min(1, maxWidth / w);
-      clip = { x: 0, y: 0, width: w, height: h, scale };
-    } else {
-      const w = layoutVp.clientWidth;
-      const h = layoutVp.clientHeight;
-      const scale = Math.min(1, maxWidth / w);
-      clip = { x: layoutVp.pageX || 0, y: layoutVp.pageY || 0, width: w, height: h, scale };
-    }
-
-    const shot = await cdp(tab.id, "Page.captureScreenshot", {
+    const captureParams = {
       format: "jpeg",
       quality,
-      clip,
       captureBeyondViewport: fullPage,
-    });
+    };
 
-    const outW = Math.round(clip.width * clip.scale);
-    const outH = Math.round(clip.height * clip.scale);
+    let fallbackW = maxWidth;
+    let fallbackH = 0;
+
+    if (clipRect || fullPage) {
+      const metrics = await cdp(tab.id, "Page.getLayoutMetrics");
+      const layoutVp = metrics.cssLayoutViewport || metrics.layoutViewport;
+      const contentSize = metrics.cssContentSize || metrics.contentSize;
+
+      if (clipRect) {
+        const w = Math.max(20, clipRect.width);
+        const h = Math.max(20, clipRect.height);
+        captureParams.clip = {
+          x: clipRect.x + (layoutVp.pageX || 0),
+          y: clipRect.y + (layoutVp.pageY || 0),
+          width: w,
+          height: h,
+          scale: 1,
+        };
+        fallbackW = Math.round(w);
+        fallbackH = Math.round(h);
+      } else {
+        const w = contentSize.width;
+        const h = Math.min(contentSize.height, 8000);
+        captureParams.clip = { x: 0, y: 0, width: w, height: h, scale: 1 };
+        fallbackW = Math.round(w);
+        fallbackH = Math.round(h);
+      }
+    }
+
+    const shot = await cdp(tab.id, "Page.captureScreenshot", captureParams);
+    captured = true;
+
+    let outData = shot.data;
+    let outW = fallbackW;
+    let outH = fallbackH;
+    try {
+      const resized = await downscaleJpegBase64(shot.data, maxWidth, quality);
+      outData = resized.data;
+      outW = resized.width;
+      outH = resized.height;
+    } catch {
+      // fallback to raw CDP JPEG if OffscreenCanvas is unavailable
+    }
+
     return {
       text: `Screenshot ${outW}x${outH} JPEG (q=${quality}) | tab ${tab.id} | ${tab.url || ""}`,
-      data: shot.data,
+      data: outData,
       mimeType: "image/jpeg",
     };
   } finally {
     try {
       await sendToContent(tab.id, { type: "AGY_OVERLAY_HIDE_TEMP", hide: false });
+      if (captured) {
+        await sendToContent(tab.id, { type: "AGY_SCREENSHOT_FLASH" });
+      }
     } catch {
       // ignore
     }

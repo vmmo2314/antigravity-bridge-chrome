@@ -6,11 +6,14 @@
   let overlayHost = null;
   let shadow = null;
   let badgeEl = null;
+  let badgeLabelEl = null;
+  let shutterEl = null;
   let cursorEl = null;
   let highlightEl = null;
   let rippleLayer = null;
   let overlayActive = false;
   let highlightTimer = null;
+  let flashTimer = null;
 
   function ensureOverlay() {
     if (overlayHost && document.documentElement.contains(overlayHost)) return;
@@ -120,11 +123,36 @@
           0% { transform: scale(0.35); opacity: 0.95; }
           100% { transform: scale(1.9); opacity: 0; }
         }
+        .shutter {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          opacity: 0;
+          background: radial-gradient(circle at center, rgba(255, 255, 255, 0.22) 0%, rgba(99, 102, 241, 0.28) 100%);
+          box-shadow: inset 0 0 0 4px rgba(129, 140, 248, 0.95), inset 0 0 42px rgba(99, 102, 241, 0.55);
+          box-sizing: border-box;
+        }
+        .shutter.flash {
+          animation: shutterAnim 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes shutterAnim {
+          0% { opacity: 0.95; }
+          40% { opacity: 0.55; }
+          100% { opacity: 0; }
+        }
+        .badge.captured {
+          border-color: rgba(52, 211, 153, 0.75);
+        }
+        .badge.captured .dot {
+          background: #34d399;
+          box-shadow: 0 0 10px #34d399;
+        }
       </style>
       <div class="border"></div>
+      <div class="shutter"></div>
       <div class="badge">
         <span class="dot"></span>
-        <span>Antigravity</span>
+        <span class="badge-label">Antigravity</span>
         <button class="stop" type="button">Stop</button>
       </div>
       <div class="highlight"></div>
@@ -138,6 +166,8 @@
     `;
 
     badgeEl = shadow.querySelector(".badge");
+    badgeLabelEl = shadow.querySelector(".badge-label");
+    shutterEl = shadow.querySelector(".shutter");
     cursorEl = shadow.querySelector(".cursor");
     highlightEl = shadow.querySelector(".highlight");
     rippleLayer = shadow.querySelector(".ripples");
@@ -160,6 +190,33 @@
       overlayHost.style.display = "none";
       if (cursorEl) cursorEl.classList.remove("visible");
     }
+  }
+
+  function flashScreenshot() {
+    ensureOverlay();
+    const wasActive = overlayActive;
+    if (!wasActive) {
+      overlayHost.style.display = "block";
+    }
+    if (shutterEl) {
+      shutterEl.classList.remove("flash");
+      void shutterEl.offsetWidth;
+      shutterEl.classList.add("flash");
+    }
+    if (badgeEl && badgeLabelEl) {
+      badgeEl.classList.add("captured");
+      badgeLabelEl.textContent = "Captura tomada";
+    }
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      if (badgeEl && badgeLabelEl) {
+        badgeEl.classList.remove("captured");
+        badgeLabelEl.textContent = "Antigravity";
+      }
+      if (!overlayActive && overlayHost) {
+        overlayHost.style.display = "none";
+      }
+    }, 950);
   }
 
   function moveCursor(x, y, rect, ripple) {
@@ -535,6 +592,11 @@
       if (badgeEl) {
         badgeEl.style.pointerEvents = msg.passthrough ? "none" : "auto";
       }
+      sendResponse({ ok: true });
+      return;
+    }
+    if (msg.type === "AGY_SCREENSHOT_FLASH") {
+      flashScreenshot();
       sendResponse({ ok: true });
       return;
     }
