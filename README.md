@@ -38,13 +38,15 @@ cd antigravity-bridge-chrome
 node bin/cli.mjs install
 ```
 
-El instalador copia el servidor y la extensión en `~/.agy-chrome-bridge/`, genera un token local aleatorio para la comunicación entre ambos y registra el plugin (servidor MCP y skill) en `~/.gemini/config/plugins/agy-chrome/`.
+El comando `install` abre por defecto un asistente web local en `127.0.0.1` desde el que se selecciona la política de permisos, se copia o abre la carpeta de la extensión y se verifica en vivo cuando Chrome establece conexión. También dispone de un modo interactivo en terminal (`--cli`) con navegación por teclado.
 
-Al finalizar, pregunta qué política de permisos aplicar en `~/.gemini/config/config.json` (generando una copia de respaldo antes de modificar el archivo):
+Durante la instalación se copian el servidor y la extensión en `~/.agy-chrome-bridge/`, se genera un token local aleatorio y se registra el plugin (servidor MCP y skill) en `~/.gemini/config/plugins/agy-chrome/`. Antes de actualizar `~/.gemini/config/config.json`, se crea una copia de respaldo.
 
-1. Aprobar las herramientas de navegación y solicitar confirmación solo para `chrome_eval`.
-2. Aprobar todas las herramientas de `agy-chrome` (`mcp(agy-chrome/*)`).
-3. No modificar `config.json` y confirmar cada llamada manualmente.
+Políticas de permisos disponibles:
+
+1. **Seguro:** aprueba navegación, lectura y clics; solicita confirmación solo para `chrome_eval`.
+2. **Fluido:** aprueba todas las herramientas de `agy-chrome` (`mcp(agy-chrome_agy-chrome/*)`, el nombre con el que Antigravity registra el servidor del plugin).
+3. **Manual:** no modifica `config.json` y confirma cada llamada manualmente.
 
 ### 2. Cargar la extensión en Chrome
 
@@ -59,7 +61,9 @@ Al finalizar, pregunta qué política de permisos aplicar en `~/.gemini/config/c
 ## Comandos del CLI
 
 ```bash
-node bin/cli.mjs install        # Instalación interactiva
+node bin/cli.mjs install        # Abre el asistente web de instalación (por defecto)
+node bin/cli.mjs install --cli  # Instalador interactivo en terminal (flechas ↑↓ + Enter)
+node bin/cli.mjs ui             # Abre el panel web de configuración y diagnóstico
 node bin/cli.mjs doctor         # Verifica instalación, token, plugin, permisos y perfiles conectados
 node bin/cli.mjs rotate-token   # Genera un nuevo token local y actualiza el servidor y la extensión
 node bin/cli.mjs uninstall      # Elimina el plugin, los archivos locales y las reglas de permisos

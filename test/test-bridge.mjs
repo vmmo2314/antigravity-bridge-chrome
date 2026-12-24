@@ -211,24 +211,83 @@ function testCliInstallerInSandboxHome() {
     const updatedCfg = JSON.parse(fs.readFileSync(path.join(agyCfgDir, "config.json"), "utf8"));
     assert.equal(updatedCfg.plugins.other.enabled, true);
     assert.ok(updatedCfg.userSettings.globalPermissionGrants.allow.includes("execute_url(localhost)"));
-    assert.ok(updatedCfg.userSettings.globalPermissionGrants.allow.includes("mcp(agy-chrome/*)"));
-    assert.ok(updatedCfg.userSettings.globalPermissionGrants.ask.includes("mcp(agy-chrome/chrome_eval)"));
+    for (const server of ["agy-chrome_agy-chrome", "agy-chrome"]) {
+      assert.ok(updatedCfg.userSettings.globalPermissionGrants.allow.includes(`mcp(${server}/*)`));
+      assert.ok(updatedCfg.userSettings.globalPermissionGrants.ask.includes(`mcp(${server}/chrome_eval)`));
+    }
 
     // Verify doctor & uninstall
     const doctorOut = execFileSync(process.execPath, [cliScript, "doctor"], { env, encoding: "utf8" });
-    assert.ok(doctorOut.includes("Token sincroniz.: OK"));
-    assert.ok(doctorOut.includes("Plugin Antigrav.: OK"));
+    assert.ok(doctorOut.includes("Token sincronizado"));
+    assert.ok(doctorOut.includes("Plugin de Antigravity"));
 
     execFileSync(process.execPath, [cliScript, "uninstall"], { env, stdio: "pipe" });
     assert.ok(!fs.existsSync(pluginDir));
     const cleanedCfg = JSON.parse(fs.readFileSync(path.join(agyCfgDir, "config.json"), "utf8"));
-    assert.ok(!cleanedCfg.userSettings.globalPermissionGrants.allow.includes("mcp(agy-chrome/*)"));
+    assert.ok(!JSON.stringify(cleanedCfg.userSettings.globalPermissionGrants).includes("mcp(agy-chrome"));
     assert.ok(cleanedCfg.userSettings.globalPermissionGrants.allow.includes("execute_url(localhost)"));
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true });
   }
 }
 
+async function testWebWizardApi() {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "agy-chrome-web-test-"));
+  const prevTestHome = process.env.AGY_TEST_HOME;
+  process.env.AGY_TEST_HOME = fakeHome;
+
+  const { startWebWizard } = await import("../bin/setup-ui.mjs");
+  const wizard = await startWebWizard({ openBrowser: false });
+  const base = `http://127.0.0.1:${wizard.port}`;
+
+  try {
+    // 1. Unauthorized GET / and POST /api/install must be rejected
+    const badPage = await fetch(`${base}/`);
+    assert.equal(badPage.status, 403);
+    const badApi = await fetch(`${base}/api/install`, { method: "POST" });
+    assert.equal(badApi.status, 403);
+
+    // 2. Authorized GET / serves wizard HTML
+    const okPage = await fetch(wizard.url);
+    assert.equal(okPage.status, 200);
+    const html = await okPage.text();
+    assert.ok(html.includes("Antigravity Bridge"));
+
+    // 3. Authorized POST /api/install + GET /api/status + rotate + uninstall
+    const headers = { "Content-Type": "application/json", "X-Agy-Session": wizard.sessionToken };
+    const instRes = await fetch(`${base}/api/install`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ permissions: "all", port: 18797 }),
+    });
+    assert.equal(instRes.status, 200);
+    const instData = await instRes.json();
+    assert.equal(instData.port, 18797);
+
+    const statusRes = await fetch(`${base}/api/status`, { headers });
+    const status = await statusRes.json();
+    assert.equal(status.installed, true);
+    assert.equal(status.pluginInstalled, true);
+    assert.equal(status.permissionMode, "all");
+
+    const rotRes = await fetch(`${base}/api/rotate-token`, { method: "POST", headers });
+    assert.equal(rotRes.status, 200);
+
+    const uninstRes = await fetch(`${base}/api/uninstall`, { method: "POST", headers });
+    assert.equal(uninstRes.status, 200);
+
+    const shutRes = await fetch(`${base}/api/shutdown`, { method: "POST", headers });
+    assert.equal(shutRes.status, 200);
+    await wizard.done;
+  } finally {
+    await wizard.close();
+    if (prevTestHome === undefined) delete process.env.AGY_TEST_HOME;
+    else process.env.AGY_TEST_HOME = prevTestHome;
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+}
+
 await testBridgeAndMcp();
 testCliInstallerInSandboxHome();
-console.log("ALL PUBLIC PACKAGE TESTS PASSED: MCP, multi-profile friendly names, 150KB framing, leader/follower, and CLI install/doctor/uninstall.");
+await testWebWizardApi();
+console.log("ALL PUBLIC PACKAGE TESTS PASSED: MCP, multi-profile friendly names, 150KB framing, leader/follower, CLI TUI, and Web Setup Wizard API.");

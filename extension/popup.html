@@ -2,28 +2,69 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>Antigravity Chrome Bridge</title>
+  <title>Antigravity Bridge</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      width: 290px;
-      padding: 14px;
-      background: #0f172a;
-      color: #f8fafc;
-      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-      font-size: 13px;
+    :root {
+      --bg: #0b0d10;
+      --surface: #13171e;
+      --surface-hover: #1b212c;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f5f8;
+      --text-2: #9ba6b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --ok-tint: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-tint: rgba(245, 158, 11, 0.15);
+      --danger: #fca5a5;
+      --danger-tint: rgba(239, 68, 68, 0.14);
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      --sans: "Segoe UI Variable", "Inter", system-ui, -apple-system, sans-serif;
     }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 304px;
+      padding: 15px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: #1d4ed8;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
     .title {
-      font-weight: 700;
-      font-size: 14px;
-      letter-spacing: -0.01em;
+      font-weight: 650;
+      font-size: 13.5px;
+      letter-spacing: -0.02em;
     }
+
     .pill {
       display: inline-flex;
       align-items: center;
@@ -32,97 +73,143 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
-      background: #1e293b;
-      color: #94a3b8;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-2);
     }
-    .pill.on { background: rgba(79, 70, 229, 0.25); color: #a5b4fc; }
-    .pill.paused { background: rgba(217, 119, 6, 0.25); color: #fcd34d; }
+
+    .pill.on {
+      background: var(--ok-tint);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #34d399;
+    }
+
+    .pill.paused {
+      background: var(--warn-tint);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fbbf24;
+    }
+
     .dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       background: currentColor;
     }
-    .card {
-      background: #1e293b;
-      border-radius: 8px;
-      padding: 10px;
-      margin-bottom: 10px;
-      font-size: 12px;
-      color: #cbd5e1;
-      line-height: 1.5;
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
     }
+
     .row {
       display: flex;
       justify-content: space-between;
-      gap: 8px;
+      align-items: center;
+      padding: 3px 0;
+      font-size: 12px;
+      color: var(--text-2);
     }
-    .val { color: #f8fafc; font-weight: 600; }
+
+    .val {
+      color: var(--text);
+      font-weight: 550;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
     .profile-row {
       display: flex;
       gap: 6px;
-      margin-top: 8px;
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
     }
+
     input[type="text"] {
       flex: 1;
-      padding: 5px 8px;
-      border-radius: 6px;
-      border: 1px solid #334155;
-      background: #0f172a;
-      color: #f8fafc;
-      font-size: 12px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font: 500 12px var(--sans);
       outline: none;
     }
-    input[type="text"]:focus { border-color: #6366f1; }
+
+    input[type="text"]::placeholder { color: #647084; }
+    input[type="text"]:focus { border-color: var(--accent); }
+
     .actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
+
     button {
-      padding: 7px 10px;
-      border-radius: 7px;
-      border: 1px solid #334155;
-      background: #1e293b;
-      color: #f8fafc;
-      font-size: 12px;
-      font-weight: 600;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font: 550 12px/1 var(--sans);
       cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
     }
-    button:hover { background: #334155; }
+
+    button:hover { background: var(--surface-hover); }
+
     button.primary {
-      background: #4f46e5;
-      border-color: #6366f1;
-      padding: 5px 10px;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      padding: 6px 11px;
     }
-    button.primary:hover { background: #4338ca; }
+
+    button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
     button.danger {
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.38);
+      color: var(--danger);
     }
-    button.danger:hover { background: rgba(239, 68, 68, 0.22); }
+
+    button.danger:hover { background: var(--danger-tint); }
     button.full { grid-column: 1 / -1; }
   </style>
 </head>
 <body>
   <div class="header">
-    <span class="title">Antigravity Bridge</span>
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <path d="M5 3.5L19.5 11.4L12.7 13.2L9.8 20L5 3.5Z" fill="#FFFFFF"/>
+        </svg>
+      </div>
+      <span class="title">Antigravity Bridge</span>
+    </div>
     <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">...</span></span>
   </div>
-  <div class="card">
+
+  <div class="panel">
     <div class="row"><span>Puerto local</span><span id="portVal" class="val">18765</span></div>
-    <div class="row"><span>ID de perfil</span><span id="profileIdVal" class="val">...</span></div>
+    <div class="row"><span>Perfil</span><span id="profileIdVal" class="val">...</span></div>
     <div class="row"><span>Pestañas activas</span><span id="attachedVal" class="val">0</span></div>
     <div class="profile-row">
       <input id="profileNameInput" type="text" maxlength="40" placeholder="Nombre (ej. Personal, Trabajo)" />
       <button id="saveNameBtn" class="primary" type="button">OK</button>
     </div>
   </div>
+
   <div class="actions">
     <button id="togglePauseBtn" type="button">Pausar</button>
     <button id="detachBtn" class="danger" type="button">Soltar tabs</button>
     <button id="reconnectBtn" class="full" type="button">Reconectar al MCP</button>
   </div>
+
   <script src="popup.js"></script>
 </body>
 </html>

@@ -25,6 +25,7 @@
   ],
   "scripts": {
     "install-bridge": "node ./bin/cli.mjs install",
+    "ui": "node ./bin/cli.mjs ui",
     "doctor": "node ./bin/cli.mjs doctor",
     "uninstall-bridge": "node ./bin/cli.mjs uninstall",
     "gen-icons": "node ./scripts/gen-icons.mjs",
