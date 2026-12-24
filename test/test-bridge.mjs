@@ -270,6 +270,18 @@ async function testWebWizardApi() {
     assert.equal(status.pluginInstalled, true);
     assert.equal(status.permissionMode, "all");
 
+    // Switching to manual must revoke the rules granted by the previous install
+    const askRes = await fetch(`${base}/api/install`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ permissions: "ask", port: 18797 }),
+    });
+    assert.equal(askRes.status, 200);
+    const askStatus = await (await fetch(`${base}/api/status`, { headers })).json();
+    assert.equal(askStatus.permissionMode, "ask");
+    const askCfg = fs.readFileSync(path.join(fakeHome, ".gemini", "config", "config.json"), "utf8");
+    assert.ok(!askCfg.includes("mcp(agy-chrome"));
+
     const rotRes = await fetch(`${base}/api/rotate-token`, { method: "POST", headers });
     assert.equal(rotRes.status, 200);
 

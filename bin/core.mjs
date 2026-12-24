@@ -110,7 +110,11 @@ export function applyPermissions(mode) {
   if (!["safe", "all", "ask"].includes(mode)) {
     throw new Error(`Política de permisos inválida: ${mode}. Usa safe, all o ask.`);
   }
-  if (mode === "ask") return { changed: false, mode, backup: null };
+  if (mode === "ask") {
+    // Revoke rules left by a previous safe/all install, otherwise calls stay auto-approved
+    const { touched, backup } = removePermissions();
+    return { changed: touched, mode, backup };
+  }
 
   const p = getPaths();
   fs.mkdirSync(p.agyConfigDir, { recursive: true });

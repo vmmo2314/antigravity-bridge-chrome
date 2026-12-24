@@ -49,7 +49,7 @@ async function runCliInstall(flags) {
           },
           {
             value: "ask",
-            label: "Manual — no modificar config.json (preguntar siempre)",
+            label: "Manual — preguntar siempre (retira permisos previos de agy-chrome)",
           },
         ],
         0

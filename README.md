@@ -46,7 +46,7 @@ Políticas de permisos disponibles:
 
 1. **Seguro:** aprueba navegación, lectura y clics; solicita confirmación solo para `chrome_eval`.
 2. **Fluido:** aprueba todas las herramientas de `agy-chrome` (`mcp(agy-chrome_agy-chrome/*)`, el nombre con el que Antigravity registra el servidor del plugin).
-3. **Manual:** no modifica `config.json` y confirma cada llamada manualmente.
+3. **Manual:** confirma cada llamada manualmente y retira de `config.json` las reglas de `agy-chrome` que existan.
 
 ### 2. Cargar la extensión en Chrome
 

@@ -769,7 +769,7 @@ function renderHtml(sessionToken) {
               <input type="radio" name="perm" value="ask" />
               <div>
                 <div class="opt-title">Manual</div>
-                <div class="opt-desc">No modifica <code>config.json</code>; Antigravity solicitará confirmación en cada acción del navegador.</div>
+                <div class="opt-desc">Antigravity solicitará confirmación en cada acción del navegador. Retira los permisos previos de agy-chrome.</div>
               </div>
             </label>
           </div>
