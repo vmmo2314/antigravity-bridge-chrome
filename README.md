@@ -19,7 +19,7 @@ El proyecto consta de tres componentes:
 | `chrome_read` | Extrae elementos interactivos visibles con referencias cortas (`r1`, `r2`…), texto plano o el elemento enfocado. Acepta filtro `query` y selector CSS. |
 | `chrome_act` | Ejecuta clics, escritura, teclas, desplazamiento, selección de `<select>` o esperas sobre una referencia o coordenadas. |
 | `chrome_eval` | Evalúa una expresión JavaScript en el contexto de la pestaña activa. |
-| `chrome_screenshot` | Captura una imagen JPEG escalada bajo demanda. |
+| `chrome_screenshot` | Captura una imagen JPEG escalada bajo demanda. Con `savePath` la guarda en disco y responde solo texto. |
 | `chrome_logs` | Devuelve los últimos errores de consola y fallos de red registrados en la pestaña. |
 
 ## Requisitos

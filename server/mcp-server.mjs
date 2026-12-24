@@ -126,14 +126,16 @@ const TOOLS = [
   },
   {
     name: "chrome_screenshot",
-    description: "Capture a compressed JPEG screenshot (auto-scaled) only when visual inspection is needed.",
+    description:
+      "Capture a compressed JPEG screenshot (auto-scaled) only when visual inspection is needed. With savePath, writes the file (overwriting it) and returns 1 line of text instead of the image.",
     inputSchema: {
       type: "object",
       properties: {
         ref: { type: "string", description: "Optional ref to crop around a specific element." },
         fullPage: { type: "boolean", description: "Capture full scrollable page (default: false)." },
-        maxWidth: { type: "number", description: "Max image width in px (default: 1024)." },
-        quality: { type: "number", description: "JPEG quality 1-100 (default: 65)." },
+        maxWidth: { type: "number", description: "Max image width in px (default: 1024; 1920 with savePath)." },
+        quality: { type: "number", description: "JPEG quality 1-100 (default: 65; 92 with savePath)." },
+        savePath: { type: "string", description: "Absolute .jpg path to save to. Creates folders and overwrites." },
         tabId: { type: "number", description: "Optional tab ID." },
       },
     },
@@ -175,7 +177,21 @@ function sendError(id, code, message) {
   writeRpc({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
+function checkArgs(name, args) {
+  const schema = TOOLS.find((t) => t.name === name)?.inputSchema;
+  if (!schema) return;
+  const valid = Object.keys(schema.properties);
+  const unknown = Object.keys(args).filter((k) => !valid.includes(k));
+  const missing = (schema.required || []).filter((k) => args[k] === undefined || args[k] === "");
+  if (!unknown.length && !missing.length) return;
+  const problems = [];
+  if (unknown.length) problems.push(`unknown parameter: ${unknown.join(", ")}`);
+  if (missing.length) problems.push(`missing parameter: ${missing.join(", ")}`);
+  throw new Error(`${name}: ${problems.join("; ")}. Valid parameters: ${valid.join(", ")}`);
+}
+
 async function handleToolCall(name, args = {}) {
+  checkArgs(name, args);
   switch (name) {
     case "chrome_tabs": {
       const res = await bridge.request("tabs", args, 15000);
@@ -199,7 +215,23 @@ async function handleToolCall(name, args = {}) {
       return { content: [{ type: "text", text: res.text ?? "undefined" }] };
     }
     case "chrome_screenshot": {
-      const res = await bridge.request("screenshot", args, 25000);
+      const { savePath, ...shotArgs } = args;
+      if (savePath !== undefined && !(path.isAbsolute(String(savePath)) && /\.jpe?g$/i.test(savePath))) {
+        throw new Error("savePath must be an absolute path ending in .jpg");
+      }
+      // Saved files are for documents, not for the model: size costs no tokens.
+      if (savePath !== undefined) {
+        shotArgs.maxWidth ??= 1920;
+        shotArgs.quality ??= 92;
+      }
+      const res = await bridge.request("screenshot", shotArgs, 25000);
+      if (savePath !== undefined) {
+        if (!res.data) throw new Error("No image received; nothing was saved.");
+        const bytes = Buffer.from(res.data, "base64");
+        fs.mkdirSync(path.dirname(savePath), { recursive: true });
+        fs.writeFileSync(savePath, bytes);
+        return { content: [{ type: "text", text: `Saved ${savePath} (${Math.round(bytes.length / 1024)} KB)` }] };
+      }
       const content = [];
       if (res.text) content.push({ type: "text", text: res.text });
       if (res.data) {

@@ -21,7 +21,7 @@ Follow this exact workflow to stay fast, accurate, and minimal in token usage.
 - **Find controls:** use `chrome_read(mode="interactive", tabId=...)`. Pass `query="Save"` (or field/button text) on dense pages to return only matching `r1..rN` refs in a few lines.
 - **Read text content:** use `chrome_read(mode="text", selector="...", maxChars=4000, tabId=...)`.
 - **Verify focus/input:** use `chrome_read(mode="focused", tabId=...)`.
-- **Screenshots (`chrome_screenshot`):** use **only** when visual layout, styling, or canvas/image inspection is required — never to locate normal buttons or inputs.
+- **Screenshots (`chrome_screenshot`):** use **only** when visual layout, styling, or canvas/image inspection is required — never to locate normal buttons or inputs. To keep a capture as a file, pass `savePath` (absolute `.jpg` path): it overwrites the file and returns one line of text, not the image.
 
 ## 3. Act Precisely (`chrome_act`)
 - Target elements by `ref` from the latest `chrome_read` (e.g. `chrome_act(action="click", ref="r4", tabId=...)` or `chrome_act(action="type", ref="r2", text="...", clear=true, tabId=...)`).

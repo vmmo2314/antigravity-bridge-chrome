@@ -95,12 +95,14 @@ async function testBridgeAndMcp() {
     ]);
 
     const bigBase64 = "B".repeat(150_000);
+    let lastShot;
     extPersonal.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data));
       if (msg.type === "hello") return;
       if (msg.method === "tabs") {
         extPersonal.send(JSON.stringify({ id: msg.id, result: { tabs: [{ id: 101 }], text: "Tabs (1):\n101 | Gmail" } }));
       } else if (msg.method === "screenshot") {
+        lastShot = msg.params;
         extPersonal.send(JSON.stringify({ id: msg.id, result: { text: "Shot", data: bigBase64, mimeType: "image/jpeg" } }));
       }
     });
@@ -135,6 +137,29 @@ async function testBridgeAndMcp() {
     // Verify 150KB screenshot framing
     const shotRes = await leader.rpc(6, "tools/call", { name: "chrome_screenshot", arguments: { tabId: 101 } });
     assert.equal(shotRes.result.content[1].data.length, 150_000);
+    assert.equal(lastShot.maxWidth, undefined);
+
+    // savePath overwrites the file and returns text only
+    const shotDir = fs.mkdtempSync(path.join(os.tmpdir(), "agy-chrome-shot-"));
+    try {
+      const savePath = path.join(shotDir, "img", "paso-01.jpg");
+      fs.mkdirSync(path.dirname(savePath));
+      fs.writeFileSync(savePath, "old");
+      const saved = await leader.rpc(7, "tools/call", { name: "chrome_screenshot", arguments: { tabId: 101, savePath } });
+      assert.equal(saved.result.content.length, 1);
+      assert.deepEqual([lastShot.maxWidth, lastShot.quality], [1920, 92]);
+      assert.ok(saved.result.content[0].text.startsWith("Saved "));
+      assert.deepEqual(fs.readFileSync(savePath), Buffer.from(bigBase64, "base64"));
+      const badPath = await leader.rpc(8, "tools/call", { name: "chrome_screenshot", arguments: { tabId: 101, savePath: "x.jpg" } });
+      assert.ok(badPath.result.isError);
+    } finally {
+      fs.rmSync(shotDir, { recursive: true, force: true });
+    }
+
+    // Wrong parameter names fail with a clear message
+    const badArg = await leader.rpc(9, "tools/call", { name: "chrome_eval", arguments: { script: "document.title" } });
+    assert.ok(badArg.result.isError);
+    assert.match(badArg.result.content[0].text, /unknown parameter: script; missing parameter: expression/);
 
     // Follower MCP session
     const follower = spawnMcp();
