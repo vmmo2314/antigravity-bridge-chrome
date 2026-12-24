@@ -75,6 +75,10 @@ Para uso no interactivo:
 node bin/cli.mjs install --yes --permissions=safe   # Valores: safe | all | ask
 ```
 
+## Skills que usan este puente
+
+- [`skill-odoo-manual`](https://github.com/vmmo-2314/skill-odoo-manual): genera manuales paso a paso de procesos en Odoo, con capturas numeradas y en HTML listo para PDF. Se instala por separado y usa este puente para recorrer Odoo y tomar las capturas.
+
 ## Seguridad
 
 - El servidor WebSocket escucha únicamente en `127.0.0.1`.
